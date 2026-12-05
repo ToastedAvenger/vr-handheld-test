@@ -6,52 +6,73 @@
 <meta name="theme-color" content="#111111">
 <title>C3 IMU · Toss Lab</title>
 <style>
-  :root{--bg:#111;--fg:#e8e8e8;--muted:#9a9a9a;--card:#1c1c1c;--acc:#2f81f7;--warn:#f0a35e}
+  :root{--bg:#111;--fg:#e8e8e8;--muted:#9a9a9a;--card:#1a1a1a;--card2:#222;--acc:#2f81f7;--warn:#f0a35e;--side:340px}
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
-    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
-  #app{display:grid;height:100dvh;grid-template-rows:auto minmax(220px,42dvh) 1fr;
-    grid-template-areas:"head" "view" "panel";
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #app{display:grid;height:100dvh;grid-template-rows:auto 1fr;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  header{grid-area:head;display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap}
+  header{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #222}
   header h1{font-size:16px;margin:0}
+  #sideToggle{min-height:34px;width:38px;padding:0;font-size:18px;background:#222}
   #tabs{display:flex;gap:4px;flex:1}
   #tabs button{min-height:32px;padding:0 12px;font-size:13px}
   #tabs button.sel{background:var(--acc);color:#fff}
   #dot{width:10px;height:10px;border-radius:50%;background:#666}
   #dot.on{background:#3fb950}
   #status{font-size:13px;color:var(--muted)}
-  #view{grid-area:view;min-height:0;position:relative}
+  #layout{display:grid;grid-template-columns:var(--side) 1fr;min-height:0;transition:grid-template-columns .2s}
+  #layout.collapsed{grid-template-columns:0 1fr}
+  #side{overflow:auto;border-right:1px solid #222;padding:10px;min-width:0}
+  #layout.collapsed #side{padding:0;border:0;overflow:hidden}
+  #main{overflow:auto;min-height:0;display:flex;flex-direction:column}
+  #view{position:relative;flex:1;min-height:300px}
+  #main.toss #view{flex:none;height:52vh}
   #view canvas{display:block;width:100%;height:100%;touch-action:none}
   #hz{position:absolute;top:8px;right:12px;font-size:12px;color:var(--muted)}
   #legend3d{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--muted)}
-  #panel{grid-area:panel;padding:0 12px 12px;overflow:auto}
-  #msg{font-size:13px;color:var(--warn);padding:4px 2px 8px}
+  #msg{font-size:13px;color:var(--warn);padding:0 2px 8px}
   #msg:empty{display:none}
-  #read{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-  .card{background:var(--card);border-radius:12px;padding:10px 6px;text-align:center}
-  .card b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
-  .card span{font-size:12px;color:var(--muted)}
-  .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px}
-  button{min-height:44px;border:0;border-radius:12px;font-size:15px;background:#2a2a2a;color:var(--fg);cursor:pointer}
+  details{background:var(--card);border-radius:10px;margin-bottom:8px}
+  details>summary{cursor:pointer;list-style:none;padding:10px 12px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;user-select:none}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+  details[open]>summary::before{transform:rotate(90deg)}
+  details>.body{padding:0 12px 12px}
+  details.sub{background:var(--card2);margin:6px 0}
+  details.sub>summary{font-size:13px;font-weight:500;padding:8px 10px}
+  details.sub>.body{padding:0 10px 10px}
+  #read{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+  .card{background:var(--card2);border-radius:10px;padding:8px 4px;text-align:center}
+  .card b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  .card span{font-size:11px;color:var(--muted)}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin:6px 0}
+  button{min-height:38px;border:0;border-radius:10px;font-size:14px;background:#2a2a2a;color:var(--fg);cursor:pointer;padding:0 10px}
   button.primary{background:var(--acc);color:#fff;font-weight:600}
-  .full{grid-column:1/-1}
-  button:disabled{opacity:.4}
-  .box{background:var(--card);border-radius:12px;padding:10px;margin-bottom:10px}
-  .box h3{margin:0 0 6px;font-size:13px;color:var(--warn);font-weight:600}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}
+  button.rec{background:#c62828;color:#fff;font-weight:600}
+  button.wide{width:100%}
+  button:disabled{opacity:.4;cursor:default}
+  .grid{display:grid;grid-template-columns:1fr;gap:5px}
   label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
-  input[type=number]{width:72px;background:#0c0c0c;color:var(--fg);border:1px solid #333;border-radius:6px;padding:4px}
-  select{background:#0c0c0c;color:var(--fg);border:1px solid #333;border-radius:6px;padding:3px}
-  canvas.plot{width:100%;height:220px;display:block;background:#151515;border-radius:8px;cursor:crosshair}
-  .note{font-size:12px;color:var(--muted);margin:4px 0}
+  input[type=number]{width:80px;background:#0c0c0c;color:var(--fg);border:1px solid #333;border-radius:6px;padding:4px}
+  select{background:#0c0c0c;color:var(--fg);border:1px solid #333;border-radius:6px;padding:4px}
+  .note{font-size:12px;color:var(--muted);margin:6px 0 0}
+  #tossMain{padding:10px 12px;display:grid;gap:10px}
+  .panel{background:var(--card);border-radius:10px;padding:10px}
+  .panel h3{margin:0 0 6px;font-size:13px;color:var(--warn);font-weight:600}
+  canvas.plot{width:100%;height:240px;display:block;background:#151515;border-radius:8px;cursor:crosshair}
+  #plotA{height:150px;cursor:ew-resize}
   table{width:100%;border-collapse:collapse;font-size:13px}
-  td{padding:3px 4px;border-bottom:1px solid #2a2a2a}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  td{padding:4px;border-bottom:1px solid #2a2a2a}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
   #replayBar{display:flex;gap:8px;align-items:center}#replayBar input[type=range]{flex:1}
-  #replayBar button{min-height:34px;padding:0 12px}
   .hide{display:none!important}
-  @media (orientation:landscape) and (max-height:520px){
-    #app{grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;grid-template-areas:"view head" "view panel"}
+  @media (max-width:800px){
+    html,body{overflow:auto;height:auto}
+    #app{height:auto;min-height:100dvh}
+    #layout,#layout.collapsed{grid-template-columns:1fr}
+    #side{order:2;border:0;overflow:visible}
+    #layout.collapsed #side{display:none}
+    #main{order:1;overflow:visible}
+    #view,#main.toss #view{flex:none;height:45dvh}
   }
 </style>
 <script type="importmap">
@@ -64,73 +85,68 @@
 <body>
 <div id="app">
   <header>
+    <button id="sideToggle" title="Show / hide menu">☰</button>
     <span id="dot"></span><h1>C3 IMU</h1>
     <div id="tabs"><button id="tabLive" class="sel">Live</button><button id="tabToss">Toss lab</button></div>
     <span id="status">Not connected</span>
   </header>
-  <div id="view"><span id="hz"></span><span id="legend3d"></span></div>
-  <div id="panel">
-    <div id="msg"></div>
-    <div class="row"><button id="connect" class="primary full">Connect</button></div>
+  <div id="layout">
+    <aside id="side">
+      <div id="msg"></div>
+      <button id="connect" class="primary wide">Connect</button>
+      <div style="height:8px"></div>
 
-    <!-- ================= LIVE ================= -->
-    <section id="livePanel">
-      <div id="read">
-        <div class="card"><b id="r">--</b><span>Roll °</span></div>
-        <div class="card"><b id="p">--</b><span>Pitch °</span></div>
-        <div class="card"><b id="y">--</b><span>Yaw °</span></div>
-      </div>
-      <div class="row">
-        <button id="zero" disabled>Zero yaw</button>
-        <button id="cal" disabled>Calibrate (flat)</button>
-        <button id="resetView">Reset view</button>
-      </div>
-      <p class="note">Yaw has no magnetometer reference, so it drifts slowly. Roll and pitch are corrected by gravity.</p>
-
-      <div class="box">
-        <h3>Axis assignment (which sensor axis is which box axis)</h3>
-        <div class="grid">
-          <label>Box X =<select id="mapX"></select></label>
-          <label>Box Y =<select id="mapY"></select></label>
-          <label>Box Z =<select id="mapZ"></select></label>
+      <details open><summary>Live orientation</summary><div class="body">
+        <div id="read">
+          <div class="card"><b id="r">--</b><span>Roll °</span></div>
+          <div class="card"><b id="p">--</b><span>Pitch °</span></div>
+          <div class="card"><b id="y">--</b><span>Yaw °</span></div>
         </div>
-        <div class="row" style="margin-top:8px"><button id="applyMap" class="full" disabled>Apply assignment</button></div>
-        <p class="note" id="mapNote">Box X along the long side, Box Z pointing up out of the lid. The frame must stay right-handed (X × Y = Z). Saved on the ESP32.</p>
-      </div>
-
-      <div class="box">
-        <h3>Zero / alignment</h3>
-        <p class="note"><b>Step 1</b> – box flat on the table, lid up, still: <b>Calibrate (flat)</b>. Measures gyro bias, sets roll = pitch = yaw = 0 and removes any tilt of the sensor inside the box.</p>
-        <p class="note"><b>Step 2 (optional)</b> – stand the box on its end so <b>Box +X points straight up</b>, still: <b>Calibrate on end</b>. Also removes any twist of the sensor within the box plane (full alignment).</p>
         <div class="row">
-          <button id="calEnd" disabled>Calibrate on end</button>
-          <button id="resetAlign" disabled>Reset alignment</button>
-          <button id="biasOnly" disabled>Gyro bias only</button>
+          <button id="zero" disabled>Zero yaw</button>
+          <button id="cal" disabled>Calibrate (flat)</button>
+          <button id="resetView">Reset view</button>
         </div>
-        <p class="note" id="alignStatus">Alignment: unknown (connect to read).</p>
-      </div>
-    </section>
+        <p class="note">Yaw has no magnetometer reference, so it drifts slowly. Roll and pitch are corrected by gravity.</p>
+      </div></details>
 
-    <!-- ================= TOSS LAB ================= -->
-    <section id="tossPanel" class="hide">
-      <div class="box">
-        <h3>1 · Capture a toss</h3>
-        <div class="row">
+      <details><summary>Sensor setup</summary><div class="body">
+        <details class="sub"><summary>Axis assignment</summary><div class="body">
+          <div class="grid">
+            <label>Box X =<select id="mapX"></select></label>
+            <label>Box Y =<select id="mapY"></select></label>
+            <label>Box Z =<select id="mapZ"></select></label>
+          </div>
+          <button id="applyMap" class="wide" style="margin-top:8px" disabled>Apply assignment</button>
+          <p class="note" id="mapNote">Box X along the long side, Box Z up out of the lid. Must stay right-handed (X × Y = Z). Saved on the ESP32.</p>
+        </div></details>
+        <details class="sub"><summary>Calibration &amp; alignment</summary><div class="body">
+          <p class="note" style="margin-top:0"><b>Step 1</b> – box flat, lid up, still → <b>Calibrate (flat)</b> (in Live orientation). Gyro bias, roll = pitch = yaw = 0, removes sensor tilt.</p>
+          <p class="note"><b>Step 2 (optional)</b> – stand the box so <b>Box +X points up</b>, still → <b>Calibrate on end</b>. Removes in-plane twist (full alignment).</p>
+          <div class="row">
+            <button id="calEnd" disabled>Calibrate on end</button>
+            <button id="resetAlign" disabled>Reset alignment</button>
+            <button id="biasOnly" disabled>Gyro bias only</button>
+          </div>
+          <p class="note" id="alignStatus">Alignment: unknown (connect to read).</p>
+        </div></details>
+      </div></details>
+
+      <details open><summary>Toss recording</summary><div class="body">
+        <label>Mode<select id="recMode"><option value="manual">Manual (start / stop)</option><option value="auto">Automatic (detect release)</option></select></label>
+        <div id="manualCtl" class="row">
+          <button id="recStart" class="rec" disabled>● Start</button>
+          <button id="recStop" disabled>■ Stop &amp; upload</button>
+        </div>
+        <div id="autoCtl" class="row hide">
           <button id="arm" class="primary" disabled>Arm</button>
           <button id="disarm" disabled>Disarm</button>
-          <button id="resend" disabled>Resend</button>
         </div>
-        <div id="capStatus" class="note">Connect, place the box flat and press Calibrate (flat) in the Live tab, then Arm. LED on = armed. Spin and toss it onto the bed; the capture uploads automatically.</div>
-        <div class="row">
-          <button id="exportCsv" disabled>Export CSV</button>
-          <button id="importBtn">Import CSV</button>
-          <button id="demoBtn">Demo data</button>
-        </div>
-        <input id="importFile" type="file" accept=".csv,.txt" class="hide">
-      </div>
+        <button id="resend" class="wide" disabled>Resend last recording</button>
+        <p id="capStatus" class="note">Calibrate (flat) first. Manual: press Start (LED blinks), toss the box onto the bed, pick it up, press Stop. Up to the last 10 s are kept.</p>
+      </div></details>
 
-      <div class="box">
-        <h3>2 · Box model (sizes along the box axes)</h3>
+      <details id="boxModel"><summary>Box model</summary><div class="body">
         <div class="grid">
           <label>Box along X (cm)<input id="bx" type="number" value="11" step="0.1"></label>
           <label>Box along Y (cm)<input id="by" type="number" value="5" step="0.1"></label>
@@ -142,32 +158,41 @@
           <label>Cell along<select id="axcell"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
           <label>Other parts (g)<input id="moth" type="number" value="8" step="0.5"></label>
         </div>
-        <p class="note">Shell = thin-walled box, cell = solid cylinder, other parts spread through the box; all centred. Weigh the parts on a kitchen scale.</p>
-      </div>
+        <p class="note">Shell = thin-walled box, cell = solid cylinder, other parts spread through the box; all centred.</p>
+      </div></details>
 
-      <div class="box">
-        <h3>3 · Flight window</h3>
+      <details open><summary>Flight window</summary><div class="body">
         <div class="grid">
           <label>Release (s)<input id="wStart" type="number" step="0.002"></label>
           <label>Landing (s)<input id="wEnd" type="number" step="0.002"></label>
-          <button id="autoWin" style="min-height:30px">Auto-detect</button>
         </div>
-        <p class="note">Auto: release = |a| drops towards 0 g (free fall); landing = first impact spike. Adjust if the plot below shows otherwise.</p>
-        <canvas id="plotA" class="plot" style="height:150px"></canvas>
-      </div>
+        <button id="autoWin" class="wide" style="margin-top:6px">Auto-detect</button>
+        <p class="note">Or drag across the |a| plot to select the flight. Free flight ≈ near 0 g; landing = impact spike.</p>
+      </div></details>
 
-      <div class="box">
-        <h3>4 · Measured vs simulated</h3>
-        <div id="replayBar">
+      <details><summary>Data</summary><div class="body">
+        <div class="row">
+          <button id="exportCsv" disabled>Export CSV</button>
+          <button id="importBtn">Import CSV</button>
+          <button id="demoBtn">Demo data</button>
+        </div>
+        <input id="importFile" type="file" accept=".csv,.txt" class="hide">
+      </div></details>
+    </aside>
+
+    <main id="main">
+      <div id="view"><span id="hz"></span><span id="legend3d"></span></div>
+      <section id="tossMain" class="hide">
+        <div class="panel"><div id="replayBar">
           <button id="play">Pause</button>
           <select id="spd"><option value="0.05">0.05×</option><option value="0.1">0.1×</option><option value="0.25" selected>0.25×</option><option value="1">1×</option></select>
-          <input id="scrub" type="range" min="0" max="1000" value="0"><span id="tl" class="note">0.000 s</span>
-        </div>
-        <p class="note" id="plotLegend"></p>
-        <canvas id="plotW" class="plot" style="height:260px"></canvas>
-        <table id="results"></table>
-      </div>
-    </section>
+          <input id="scrub" type="range" min="0" max="1000" value="0"><span id="tl" class="note" style="margin:0">0.000 s</span>
+        </div></div>
+        <div class="panel"><h3>Angular velocity – measured vs simulated</h3><p class="note" id="plotLegend" style="margin:0 0 6px"></p><canvas id="plotW" class="plot"></canvas></div>
+        <div class="panel"><h3>|a| over the recording – drag to select the flight window</h3><canvas id="plotA" class="plot"></canvas></div>
+        <div class="panel"><h3>Results</h3><table id="results"><tr><td>No recording yet – record a toss, import a CSV or load demo data.</td><td></td></tr></table></div>
+      </section>
+    </main>
   </div>
 </div>
 
@@ -247,7 +272,7 @@ let mode = 'live';
 function setMode(m) {
   mode = m;
   $('tabLive').classList.toggle('sel', m === 'live'); $('tabToss').classList.toggle('sel', m === 'toss');
-  $('livePanel').classList.toggle('hide', m !== 'live'); $('tossPanel').classList.toggle('hide', m !== 'toss');
+  $('tossMain').classList.toggle('hide', m !== 'toss'); $('main').classList.toggle('toss', m === 'toss');
   board.visible = m === 'live'; tossGroup.visible = m === 'toss';
   $('legend3d').textContent = m === 'toss' ? 'Solid = measured (gyro-integrated) · yellow wireframe = simulated · yellow arrow = angular momentum (fixed in space) · orange face = box +Z (lid)' : 'Red/green/blue = box X/Y/Z · orange face = box +Z (lid)';
   if (m === 'toss') { buildBoxes(); redrawPlots(); }
@@ -263,7 +288,7 @@ let device = null, ctrl = null, autoReconnect = true, count = 0, wakeLock = null
 function setStatus(t) { $('status').textContent = t; }
 function setUI(on) {
   $('dot').classList.toggle('on', on);
-  ['zero', 'cal', 'arm', 'disarm', 'resend', 'applyMap', 'calEnd', 'resetAlign', 'biasOnly'].forEach(id => $(id).disabled = !on);
+  ['zero', 'cal', 'arm', 'disarm', 'resend', 'applyMap', 'calEnd', 'resetAlign', 'biasOnly', 'recStart', 'recStop'].forEach(id => $(id).disabled = !on);
   $('connect').textContent = on ? 'Disconnect' : 'Connect';
 }
 if (!('bluetooth' in navigator)) {
@@ -352,6 +377,10 @@ const alignText = f => f & 2 ? 'full (flat + on end)' : f & 1 ? 'flat only (tilt
 $('arm').onclick = () => { send('A'); capMsg('Armed (LED on). Spin and toss the box; recording starts automatically at release.'); };
 $('disarm').onclick = () => { send('X'); capMsg('Disarmed.'); };
 $('resend').onclick = () => send('S');
+$('recStart').onclick = () => { send('B'); capMsg('Recording… (LED blinking). Toss the box, pick it up, then press Stop & upload.'); };
+$('recStop').onclick = () => { send('T'); capMsg('Stopping… uploading the recording.'); };
+$('recMode').onchange = () => { const m = $('recMode').value === 'manual'; $('manualCtl').classList.toggle('hide', !m); $('autoCtl').classList.toggle('hide', m); };
+$('sideToggle').onclick = () => { $('layout').classList.toggle('collapsed'); setTimeout(() => { resize(); redrawPlots(); }, 250); };
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && device?.gatt.connected) keepAwake(); });
 const capMsg = t => $('capStatus').textContent = t;
@@ -369,7 +398,7 @@ function onCap(e) {
     const i = dv.getUint16(2, true);
     if (i < rx.n && !rx.raw[i]) {
       const v = [0, 1, 2, 3, 4, 5].map(k => dv.getInt16(4 + 2 * k, true));
-      rx.raw[i] = { v, t: dv.getUint16(16, true) * 32e-6 }; rx.got++;
+      rx.raw[i] = { v, t: dv.byteLength >= 20 ? dv.getUint32(16, true) * 1e-6 : dv.getUint16(16, true) * 32e-6 }; rx.got++;
       if (rx.got % 50 === 0) capMsg(`Receiving capture… ${Math.round(100 * rx.got / rx.n)}%`);
     }
     clearTimeout(rxTimer); rxTimer = setTimeout(checkRx, 1500);
@@ -409,7 +438,7 @@ async function checkRx() {
     a.push([3, 4, 5].map(k => r.v[k] / rx.alsb));
   }
   capMsg(`Capture received: ${rx.n} samples${miss.length ? `, ${miss.length} interpolated` : ''}.`);
-  loadRecord({ t, g, a, trig: rx.trig }); rx = null;
+  loadRecord({ t, g, a, trig: rx.trig === 0xFFFF ? null : rx.trig }); rx = null;
 }
 
 // ======================= physics =======================
@@ -521,8 +550,7 @@ function autoWindow() {
 }
 $('autoWin').onclick = () => { if (REC) { autoWindow(); analyze(); } };
 ['wStart', 'wEnd'].forEach(id => $(id).addEventListener('change', () => REC && analyze()));
-document.querySelectorAll('#tossPanel .grid input, #tossPanel .grid select').forEach(el => {
-  if (el.id === 'wStart' || el.id === 'wEnd') return;
+document.querySelectorAll('#boxModel input, #boxModel select').forEach(el => {
   el.addEventListener('input', () => { buildBoxes(); if (REC) analyze(); });
 });
 
@@ -616,6 +644,12 @@ function redrawPlots() {
     x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(X(tNow), 8); x.lineTo(X(tNow), h - 20); x.stroke();
   }
 }
+// drag on the |a| plot to select the flight window
+let dragT0 = null;
+const plotAT = e => { const r = $('plotA').getBoundingClientRect(), T = REC.t[REC.t.length - 1]; return Math.max(0, Math.min(T, (e.clientX - r.left - 46) / (r.width - 54) * T)); };
+$('plotA').addEventListener('pointerdown', e => { if (!REC) return; dragT0 = plotAT(e); $('plotA').setPointerCapture(e.pointerId); });
+$('plotA').addEventListener('pointermove', e => { if (dragT0 == null) return; const t1 = plotAT(e); $('wStart').value = Math.min(dragT0, t1).toFixed(3); $('wEnd').value = Math.max(dragT0, t1).toFixed(3); redrawPlots(); });
+$('plotA').addEventListener('pointerup', e => { if (dragT0 == null) return; dragT0 = null; if (num('wEnd') - num('wStart') > 0.05) analyze(); else autoWindow(), analyze(); });
 $('plotW').onclick = e => { if (!AN) return; const r = $('plotW').getBoundingClientRect(); tNow = Math.max(0, Math.min(AN.T, (e.clientX - r.left - 46) / (r.width - 54) * AN.T)); };
 addEventListener('resize', redrawPlots);
 
