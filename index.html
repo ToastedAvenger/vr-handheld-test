@@ -4,38 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111111">
-<title>C3 IMU Orientation</title>
+<title>C3 IMU · Toss Lab</title>
 <style>
-  :root{--bg:#111;--fg:#e8e8e8;--muted:#9a9a9a;--card:#1c1c1c;--acc:#2f81f7}
+  :root{--bg:#111;--fg:#e8e8e8;--muted:#9a9a9a;--card:#1c1c1c;--acc:#2f81f7;--warn:#f0a35e}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
     font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
-  #app{display:grid;height:100dvh;grid-template-rows:auto 1fr auto;
+  #app{display:grid;height:100dvh;grid-template-rows:auto minmax(220px,42dvh) 1fr;
     grid-template-areas:"head" "view" "panel";
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  header{grid-area:head;display:flex;align-items:center;gap:10px;padding:10px 14px}
-  header h1{font-size:16px;margin:0;flex:1}
+  header{grid-area:head;display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0}
+  #tabs{display:flex;gap:4px;flex:1}
+  #tabs button{min-height:32px;padding:0 12px;font-size:13px}
+  #tabs button.sel{background:var(--acc);color:#fff}
   #dot{width:10px;height:10px;border-radius:50%;background:#666}
   #dot.on{background:#3fb950}
   #status{font-size:13px;color:var(--muted)}
   #view{grid-area:view;min-height:0;position:relative}
   #view canvas{display:block;width:100%;height:100%;touch-action:none}
   #hz{position:absolute;top:8px;right:12px;font-size:12px;color:var(--muted)}
-  #panel{grid-area:panel;padding:0 12px 12px}
-  #msg{font-size:13px;color:#f0a35e;padding:4px 2px 8px}
+  #legend3d{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--muted)}
+  #panel{grid-area:panel;padding:0 12px 12px;overflow:auto}
+  #msg{font-size:13px;color:var(--warn);padding:4px 2px 8px}
   #msg:empty{display:none}
   #read{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
   .card{background:var(--card);border-radius:12px;padding:10px 6px;text-align:center}
   .card b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
   .card span{font-size:12px;color:var(--muted)}
-  #ctl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-  button{min-height:48px;border:0;border-radius:12px;font-size:15px;background:#2a2a2a;color:var(--fg)}
-  button.primary{grid-column:1/-1;background:var(--acc);color:#fff;font-weight:600}
+  .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px}
+  button{min-height:44px;border:0;border-radius:12px;font-size:15px;background:#2a2a2a;color:var(--fg);cursor:pointer}
+  button.primary{background:var(--acc);color:#fff;font-weight:600}
+  .full{grid-column:1/-1}
   button:disabled{opacity:.4}
+  .box{background:var(--card);border-radius:12px;padding:10px;margin-bottom:10px}
+  .box h3{margin:0 0 6px;font-size:13px;color:var(--warn);font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}
+  label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
+  input[type=number]{width:72px;background:#0c0c0c;color:var(--fg);border:1px solid #333;border-radius:6px;padding:4px}
+  select{background:#0c0c0c;color:var(--fg);border:1px solid #333;border-radius:6px;padding:3px}
+  canvas.plot{width:100%;height:220px;display:block;background:#151515;border-radius:8px;cursor:crosshair}
+  .note{font-size:12px;color:var(--muted);margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td{padding:3px 4px;border-bottom:1px solid #2a2a2a}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  #replayBar{display:flex;gap:8px;align-items:center}#replayBar input[type=range]{flex:1}
+  #replayBar button{min-height:34px;padding:0 12px}
+  .hide{display:none!important}
   @media (orientation:landscape) and (max-height:520px){
-    #app{grid-template-columns:1fr 300px;grid-template-rows:auto 1fr;
-      grid-template-areas:"view head" "view panel"}
-    #panel{overflow:auto}
+    #app{grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;grid-template-areas:"view head" "view panel"}
   }
 </style>
 <script type="importmap">
@@ -47,21 +63,111 @@
 </head>
 <body>
 <div id="app">
-  <header><span id="dot"></span><h1>C3 IMU</h1><span id="status">Not connected</span></header>
-  <div id="view"><span id="hz"></span></div>
+  <header>
+    <span id="dot"></span><h1>C3 IMU</h1>
+    <div id="tabs"><button id="tabLive" class="sel">Live</button><button id="tabToss">Toss lab</button></div>
+    <span id="status">Not connected</span>
+  </header>
+  <div id="view"><span id="hz"></span><span id="legend3d"></span></div>
   <div id="panel">
     <div id="msg"></div>
-    <div id="read">
-      <div class="card"><b id="r">--</b><span>Roll °</span></div>
-      <div class="card"><b id="p">--</b><span>Pitch °</span></div>
-      <div class="card"><b id="y">--</b><span>Yaw °</span></div>
-    </div>
-    <div id="ctl">
-      <button id="connect" class="primary">Connect</button>
-      <button id="zero" disabled>Zero yaw</button>
-      <button id="cal" disabled>Recalibrate</button>
-      <button id="resetView">Reset view</button>
-    </div>
+    <div class="row"><button id="connect" class="primary full">Connect</button></div>
+
+    <!-- ================= LIVE ================= -->
+    <section id="livePanel">
+      <div id="read">
+        <div class="card"><b id="r">--</b><span>Roll °</span></div>
+        <div class="card"><b id="p">--</b><span>Pitch °</span></div>
+        <div class="card"><b id="y">--</b><span>Yaw °</span></div>
+      </div>
+      <div class="row">
+        <button id="zero" disabled>Zero yaw</button>
+        <button id="cal" disabled>Calibrate (flat)</button>
+        <button id="resetView">Reset view</button>
+      </div>
+      <p class="note">Yaw has no magnetometer reference, so it drifts slowly. Roll and pitch are corrected by gravity.</p>
+
+      <div class="box">
+        <h3>Axis assignment (which sensor axis is which box axis)</h3>
+        <div class="grid">
+          <label>Box X =<select id="mapX"></select></label>
+          <label>Box Y =<select id="mapY"></select></label>
+          <label>Box Z =<select id="mapZ"></select></label>
+        </div>
+        <div class="row" style="margin-top:8px"><button id="applyMap" class="full" disabled>Apply assignment</button></div>
+        <p class="note" id="mapNote">Box X along the long side, Box Z pointing up out of the lid. The frame must stay right-handed (X × Y = Z). Saved on the ESP32.</p>
+      </div>
+
+      <div class="box">
+        <h3>Zero / alignment</h3>
+        <p class="note"><b>Step 1</b> – box flat on the table, lid up, still: <b>Calibrate (flat)</b>. Measures gyro bias, sets roll = pitch = yaw = 0 and removes any tilt of the sensor inside the box.</p>
+        <p class="note"><b>Step 2 (optional)</b> – stand the box on its end so <b>Box +X points straight up</b>, still: <b>Calibrate on end</b>. Also removes any twist of the sensor within the box plane (full alignment).</p>
+        <div class="row">
+          <button id="calEnd" disabled>Calibrate on end</button>
+          <button id="resetAlign" disabled>Reset alignment</button>
+          <button id="biasOnly" disabled>Gyro bias only</button>
+        </div>
+        <p class="note" id="alignStatus">Alignment: unknown (connect to read).</p>
+      </div>
+    </section>
+
+    <!-- ================= TOSS LAB ================= -->
+    <section id="tossPanel" class="hide">
+      <div class="box">
+        <h3>1 · Capture a toss</h3>
+        <div class="row">
+          <button id="arm" class="primary" disabled>Arm</button>
+          <button id="disarm" disabled>Disarm</button>
+          <button id="resend" disabled>Resend</button>
+        </div>
+        <div id="capStatus" class="note">Connect, place the box flat and press Calibrate (flat) in the Live tab, then Arm. LED on = armed. Spin and toss it onto the bed; the capture uploads automatically.</div>
+        <div class="row">
+          <button id="exportCsv" disabled>Export CSV</button>
+          <button id="importBtn">Import CSV</button>
+          <button id="demoBtn">Demo data</button>
+        </div>
+        <input id="importFile" type="file" accept=".csv,.txt" class="hide">
+      </div>
+
+      <div class="box">
+        <h3>2 · Box model (sizes along the box axes)</h3>
+        <div class="grid">
+          <label>Box along X (cm)<input id="bx" type="number" value="11" step="0.1"></label>
+          <label>Box along Y (cm)<input id="by" type="number" value="5" step="0.1"></label>
+          <label>Box along Z (cm)<input id="bz" type="number" value="2" step="0.1"></label>
+          <label>Cardboard box (g)<input id="mbox" type="number" value="10" step="0.5"></label>
+          <label>Cell + holder (g)<input id="mcell" type="number" value="62" step="0.5"></label>
+          <label>Cell length (cm)<input id="lcell" type="number" value="7.7" step="0.1"></label>
+          <label>Cell diameter (cm)<input id="dcell" type="number" value="2.0" step="0.1"></label>
+          <label>Cell along<select id="axcell"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
+          <label>Other parts (g)<input id="moth" type="number" value="8" step="0.5"></label>
+        </div>
+        <p class="note">Shell = thin-walled box, cell = solid cylinder, other parts spread through the box; all centred. Weigh the parts on a kitchen scale.</p>
+      </div>
+
+      <div class="box">
+        <h3>3 · Flight window</h3>
+        <div class="grid">
+          <label>Release (s)<input id="wStart" type="number" step="0.002"></label>
+          <label>Landing (s)<input id="wEnd" type="number" step="0.002"></label>
+          <button id="autoWin" style="min-height:30px">Auto-detect</button>
+        </div>
+        <p class="note">Auto: release = |a| drops towards 0 g (free fall); landing = first impact spike. Adjust if the plot below shows otherwise.</p>
+        <canvas id="plotA" class="plot" style="height:150px"></canvas>
+      </div>
+
+      <div class="box">
+        <h3>4 · Measured vs simulated</h3>
+        <div id="replayBar">
+          <button id="play">Pause</button>
+          <select id="spd"><option value="0.05">0.05×</option><option value="0.1">0.1×</option><option value="0.25" selected>0.25×</option><option value="1">1×</option></select>
+          <input id="scrub" type="range" min="0" max="1000" value="0"><span id="tl" class="note">0.000 s</span>
+        </div>
+        <p class="note" id="plotLegend"></p>
+        <canvas id="plotW" class="plot" style="height:260px"></canvas>
+        <table id="results"></table>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -72,89 +178,98 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const SVC  = 'c3a1e000-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
 const DATA = 'c3a1e001-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
 const CTRL = 'c3a1e002-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
-// Flip to -1 if an axis rotates the wrong way
-const SIGN = { r: 1, p: 1, y: 1 };
+const CAP  = 'c3a1e003-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
+const SIGN = { r: 1, p: 1, y: 1 };   // flip to -1 if a live axis rotates the wrong way
 
 const $ = id => document.getElementById(id);
-const DEG = Math.PI / 180;
+const DEG = Math.PI / 180, R2D = 180 / Math.PI, G0 = 9.80665;
+const COL = ['#ff5a5a', '#4fd26b', '#4f9dff'];
 
-// ---------- 3D scene ----------
+// ======================= 3D scene =======================
 const view = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 view.prepend(renderer.domElement);
-
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x111111);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 const HOME = new THREE.Vector3(4, 3.5, 5);
 camera.position.copy(HOME);
-
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.enablePan = false;
-controls.minDistance = 3;
-controls.maxDistance = 15;
-
+controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3; controls.maxDistance = 15;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.2));
-const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-sun.position.set(3, 6, 4);
-scene.add(sun);
-const grid = new THREE.GridHelper(10, 20, 0x444444, 0x2a2a2a);
-grid.position.y = -1.2;
-scene.add(grid);
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(3, 6, 4); scene.add(sun);
+const grid = new THREE.GridHelper(10, 20, 0x444444, 0x2a2a2a); grid.position.y = -1.6; scene.add(grid);
 
-// Board: sensor X -> three X, sensor Y -> three -Z, sensor Z -> three Y
-const board = new THREE.Group();
-scene.add(board);
-board.add(new THREE.Mesh(new THREE.BoxGeometry(3, 0.15, 2),
-  new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.6 })));
-const chip = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6),
-  new THREE.MeshStandardMaterial({ color: 0x222222 }));
-chip.position.y = 0.12;
-board.add(chip);
-const arrow = (dir, color) =>
-  new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0.1, 0), 1.8, color, 0.3, 0.18);
-board.add(arrow(new THREE.Vector3(1, 0, 0),  0xe53935)); // +X red
-board.add(arrow(new THREE.Vector3(0, 0, -1), 0x43a047)); // +Y green
-board.add(arrow(new THREE.Vector3(0, 1, 0),  0x2f81f7)); // +Z blue
+// Sensor X -> three X, sensor Y -> three -Z, sensor Z -> three Y (a proper rotation)
+const toThreeQ = q => new THREE.Quaternion(q[1], q[3], -q[2], q[0]);   // q = [w,x,y,z]
+const toThreeV = v => new THREE.Vector3(v[0], v[2], -v[1]);
+const arrow = (dir, color, len = 1.8) => new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, 0), len, color, 0.3, 0.18);
 
-const targetQ = new THREE.Quaternion();
-const euler = new THREE.Euler(0, 0, 0, 'YZX');
+// Box model shown in both tabs (dimensions from the Box model fields). Orange face = box +Z (lid).
+function boxMesh(group, withArrows) {
+  const d = [num('bx'), num('by'), num('bz')], s = 3 / Math.max(...d);
+  const geo = new THREE.BoxGeometry(d[0] * s, d[2] * s, d[1] * s);   // three (X, Y=boxZ, Z=-boxY)
+  const mats = [0x7c8796, 0x7c8796, 0xe0a040, 0x3d6fa8, 0x6a7e95, 0x6a7e95]   // +x,-x,+y(box +Z, lid),-y,+z,-z
+    .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+  group.add(new THREE.Mesh(geo, mats));
+  if (withArrows) {
+    const L = 1.15 * 3 / 2;
+    group.add(arrow(new THREE.Vector3(1, 0, 0), 0xe53935, L), arrow(new THREE.Vector3(0, 0, -1), 0x43a047, L * 0.7), arrow(new THREE.Vector3(0, 1, 0), 0x2f81f7, L * 0.5));
+  }
+  return geo;
+}
+// Live box
+const board = new THREE.Group(); scene.add(board);
+
+// Toss replay: measured box (solid) + simulated ghost (wireframe) + angular momentum
+const tossGroup = new THREE.Group(); tossGroup.visible = false; scene.add(tossGroup);
+const measBox = new THREE.Group(), ghostBox = new THREE.Group();
+tossGroup.add(measBox, ghostBox);
+let Larrow = null;
+function buildBoxes() {
+  board.clear(); measBox.clear(); ghostBox.clear();
+  boxMesh(board, true);
+  const geo = boxMesh(measBox, true);
+  ghostBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xffd84a })));
+}
 
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
   if (!w || !h) return;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
-new ResizeObserver(resize).observe(view);
-resize();
-
-renderer.setAnimationLoop(() => {
-  controls.update();
-  board.quaternion.slerp(targetQ, 0.4);  // light smoothing
-  renderer.render(scene, camera);
-});
-
+new ResizeObserver(resize).observe(view); resize();
 $('resetView').onclick = () => { camera.position.copy(HOME); controls.target.set(0, 0, 0); };
 
-// ---------- BLE ----------
+// ======================= tabs =======================
+let mode = 'live';
+function setMode(m) {
+  mode = m;
+  $('tabLive').classList.toggle('sel', m === 'live'); $('tabToss').classList.toggle('sel', m === 'toss');
+  $('livePanel').classList.toggle('hide', m !== 'live'); $('tossPanel').classList.toggle('hide', m !== 'toss');
+  board.visible = m === 'live'; tossGroup.visible = m === 'toss';
+  $('legend3d').textContent = m === 'toss' ? 'Solid = measured (gyro-integrated) · yellow wireframe = simulated · yellow arrow = angular momentum (fixed in space) · orange face = box +Z (lid)' : 'Red/green/blue = box X/Y/Z · orange face = box +Z (lid)';
+  if (m === 'toss') { buildBoxes(); redrawPlots(); }
+}
+$('tabLive').onclick = () => setMode('live');
+$('tabToss').onclick = () => setMode('toss');
+
+// ======================= BLE =======================
+const targetQ = new THREE.Quaternion();
+const euler = new THREE.Euler(0, 0, 0, 'YZX');
 let device = null, ctrl = null, autoReconnect = true, count = 0, wakeLock = null;
 
 function setStatus(t) { $('status').textContent = t; }
 function setUI(on) {
   $('dot').classList.toggle('on', on);
-  $('zero').disabled = $('cal').disabled = !on;
+  ['zero', 'cal', 'arm', 'disarm', 'resend', 'applyMap', 'calEnd', 'resetAlign', 'biasOnly'].forEach(id => $(id).disabled = !on);
   $('connect').textContent = on ? 'Disconnect' : 'Connect';
 }
-
 if (!('bluetooth' in navigator)) {
-  $('msg').textContent = 'Web Bluetooth is not available in this browser. Use Chrome or Edge on Android, Windows, macOS or ChromeOS, over HTTPS.';
+  $('msg').textContent = 'Web Bluetooth is not available in this browser. Use Chrome or Edge on Android, Windows, macOS or ChromeOS, over HTTPS. (Import CSV and Demo data still work.)';
   $('connect').disabled = true;
 }
-
 $('connect').onclick = async () => {
   if (device?.gatt.connected) { autoReconnect = false; device.gatt.disconnect(); return; }
   try {
@@ -164,7 +279,6 @@ $('connect').onclick = async () => {
     await connect();
   } catch (e) { setStatus(e.name === 'NotFoundError' ? 'No device selected' : e.message); }
 };
-
 async function connect() {
   setStatus('Connecting…');
   const server = await device.gatt.connect();
@@ -173,14 +287,17 @@ async function connect() {
   ctrl = await svc.getCharacteristic(CTRL);
   data.addEventListener('characteristicvaluechanged', onData);
   await data.startNotifications();
+  try {
+    const cap = await svc.getCharacteristic(CAP);
+    cap.addEventListener('characteristicvaluechanged', onCap);
+    await cap.startNotifications();
+  } catch (_) { $('msg').textContent = 'Toss capture not found on the device: flash the new firmware (C3_IMU_Toss.ino).'; }
   setStatus('Connected: ' + (device.name || 'device'));
-  setUI(true);
-  keepAwake();
+  setUI(true); keepAwake();
+  send('?');   // ask for the stored axis assignment and alignment
 }
-
 async function onDisconnected() {
-  setUI(false);
-  ctrl = null;
+  setUI(false); ctrl = null;
   if (!autoReconnect) { setStatus('Disconnected'); return; }
   for (let i = 1; i <= 5; i++) {
     setStatus(`Reconnecting (${i}/5)…`);
@@ -189,35 +306,375 @@ async function onDisconnected() {
   }
   setStatus('Disconnected');
 }
-
 function onData(e) {
   const dv = e.target.value;
   if (dv.byteLength < 12) return;
   const r = dv.getFloat32(0, true), p = dv.getFloat32(4, true), y = dv.getFloat32(8, true);
-  $('r').textContent = r.toFixed(1);
-  $('p').textContent = p.toFixed(1);
-  $('y').textContent = y.toFixed(1);
+  $('r').textContent = r.toFixed(1); $('p').textContent = p.toFixed(1); $('y').textContent = y.toFixed(1);
   euler.set(SIGN.r * r * DEG, SIGN.y * y * DEG, -SIGN.p * p * DEG, 'YZX');
   targetQ.setFromEuler(euler);
   count++;
 }
 setInterval(() => { $('hz').textContent = count ? count + ' Hz' : ''; count = 0; }, 1000);
-
-async function send(cmd) {
+async function send(bytes) {
   if (!ctrl) return;
-  try { await ctrl.writeValueWithResponse(new TextEncoder().encode(cmd)); }
+  try { await ctrl.writeValueWithResponse(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes); }
   catch (e) { setStatus('Command failed: ' + e.message); }
 }
 $('zero').onclick = () => send('Z');
-$('cal').onclick  = () => send('C');
+$('cal').onclick = () => { send('L'); alignMsg('Calibrating flat… keep the box still (LED on).'); };
+$('calEnd').onclick = () => { send('E'); alignMsg('Calibrating on end… keep the box still with +X up.'); };
+$('resetAlign').onclick = () => send('0');
+$('biasOnly').onclick = () => { send('C'); alignMsg('Measuring gyro bias… keep still.'); };
 
-// Keep phone screen on while connected
-async function keepAwake() {
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {}
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && device?.gatt.connected) keepAwake();
+// ---------- axis assignment ----------
+const AXN = ['X', 'Y', 'Z'];
+['mapX', 'mapY', 'mapZ'].forEach((id, k) => {
+  $(id).innerHTML = [0, 1, 2].flatMap(i => [`<option value="${i}">+${AXN[i]} sensor</option>`, `<option value="${i | 128}">−${AXN[i]} sensor</option>`]).join('');
+  $(id).value = String(k);
 });
+function mapCheck(b) {   // returns '' if b (3 codes) is a valid right-handed assignment, else a reason
+  const idx = b.map(v => v & 127), sg = b.map(v => (v & 128) ? -1 : 1);
+  if (new Set(idx).size !== 3) return 'each sensor axis must be used exactly once';
+  const inv = (idx[0] > idx[1]) + (idx[0] > idx[2]) + (idx[1] > idx[2]);
+  if (((inv & 1) ? -1 : 1) * sg[0] * sg[1] * sg[2] < 0) return 'this would be a left-handed (mirrored) frame – flip the sign of one axis';
+  return '';
+}
+const mapVals = () => ['mapX', 'mapY', 'mapZ'].map(id => +$(id).value);
+['mapX', 'mapY', 'mapZ'].forEach(id => $(id).onchange = () => { const r = mapCheck(mapVals()); $('mapNote').textContent = r ? '⚠ ' + r : 'Valid right-handed assignment. Press Apply, then redo Calibrate (flat).'; });
+$('applyMap').onclick = () => {
+  const b = mapVals(), r = mapCheck(b);
+  if (r) { $('mapNote').textContent = '⚠ ' + r; return; }
+  send(new Uint8Array([77, ...b]));
+};
+const alignMsg = t => $('alignStatus').textContent = t;
+const alignText = f => f & 2 ? 'full (flat + on end)' : f & 1 ? 'flat only (tilt corrected)' : 'none (raw mounting)';
+$('arm').onclick = () => { send('A'); capMsg('Armed (LED on). Spin and toss the box; recording starts automatically at release.'); };
+$('disarm').onclick = () => { send('X'); capMsg('Disarmed.'); };
+$('resend').onclick = () => send('S');
+async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && device?.gatt.connected) keepAwake(); });
+const capMsg = t => $('capStatus').textContent = t;
+
+// ---------- capture transfer ----------
+let rx = null, rxTimer = null;
+function onCap(e) {
+  const dv = e.target.value, type = dv.getUint8(0);
+  if (type === 1) {
+    const n = dv.getUint16(2, true);
+    rx = { n, trig: dv.getUint16(4, true), glsb: dv.getUint16(10, true) / 10, alsb: dv.getUint16(12, true),
+           raw: new Array(n).fill(null), got: 0, rounds: 0 };
+    capMsg('Receiving capture… 0%');
+  } else if (type === 2 && rx) {
+    const i = dv.getUint16(2, true);
+    if (i < rx.n && !rx.raw[i]) {
+      const v = [0, 1, 2, 3, 4, 5].map(k => dv.getInt16(4 + 2 * k, true));
+      rx.raw[i] = { v, t: dv.getUint16(16, true) * 32e-6 }; rx.got++;
+      if (rx.got % 50 === 0) capMsg(`Receiving capture… ${Math.round(100 * rx.got / rx.n)}%`);
+    }
+    clearTimeout(rxTimer); rxTimer = setTimeout(checkRx, 1500);
+  } else if (type === 3 && rx) { clearTimeout(rxTimer); rxTimer = setTimeout(checkRx, 300); }
+  else if (type === 4) {   // calibration / command result
+    const kind = String.fromCharCode(dv.getUint8(1)), ok = dv.getUint8(2) === 1, f = dv.getUint8(3);
+    const ang = dv.getFloat32(4, true), sd = dv.getFloat32(8, true);
+    const name = { L: 'Calibrate (flat)', E: 'Calibrate on end', M: 'Axis assignment', '0': 'Reset alignment', C: 'Gyro bias' }[kind] || kind;
+    if (ok) alignMsg(`${name}: done.` + (kind === 'L' || kind === 'E' ? ` Mounting correction ${ang.toFixed(1)}°, gyro noise ${sd.toFixed(2)} °/s.` : '') + ` Alignment: ${alignText(f)}.` + (kind === 'M' ? ' Now redo Calibrate (flat).' : ''));
+    else alignMsg(`${name} failed: ` + (kind === 'M' ? 'invalid assignment.' : kind === 'E' && !(f & 1) ? 'do Calibrate (flat) first.' : kind === 'E' && sd < 1.5 ? 'the box was not standing on its end (±X up).' : `the box moved (gyro noise ${sd.toFixed(2)} °/s). Keep it still and retry.`));
+  } else if (type === 5) {  // stored configuration
+    [1, 2, 3].forEach((i, k) => $(['mapX', 'mapY', 'mapZ'][k]).value = String(dv.getUint8(i)));
+    $('mapNote').textContent = 'Current assignment loaded from the ESP32.';
+    alignMsg(`Alignment: ${alignText(dv.getUint8(4))}.`);
+  }
+}
+async function checkRx() {
+  if (!rx) return;
+  const miss = []; for (let i = 0; i < rx.n; i++) if (!rx.raw[i]) miss.push(i);
+  if (miss.length && rx.rounds < 4) {
+    rx.rounds++;
+    capMsg(`Requesting ${miss.length} missing samples (round ${rx.rounds})…`);
+    const ranges = []; let s = miss[0], p = s;
+    for (const m of miss.slice(1).concat([-9])) { if (m === p + 1) { p = m; continue; } ranges.push([s, p - s + 1]); s = p = m; }
+    for (const [a, n] of ranges.slice(0, 15)) {
+      const b = new Uint8Array([82, a & 255, a >> 8, n & 255, n >> 8]); await send(b);
+    }
+    clearTimeout(rxTimer); rxTimer = setTimeout(checkRx, 2500);
+    return;
+  }
+  // build record (fill any still-missing sample by its neighbour)
+  const t = [], g = [], a = [];
+  for (let i = 0; i < rx.n; i++) {
+    const r = rx.raw[i] || rx.raw[i - 1] || rx.raw[i + 1]; if (!r) continue;
+    t.push(rx.raw[i] ? r.t : (t.length ? t[t.length - 1] + 0.002 : 0));
+    g.push([0, 1, 2].map(k => r.v[k] / rx.glsb * DEG));
+    a.push([3, 4, 5].map(k => r.v[k] / rx.alsb));
+  }
+  capMsg(`Capture received: ${rx.n} samples${miss.length ? `, ${miss.length} interpolated` : ''}.`);
+  loadRecord({ t, g, a, trig: rx.trig }); rx = null;
+}
+
+// ======================= physics =======================
+const num = id => parseFloat($(id).value);
+const qmul = (a, b) => [a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3], a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2], a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1], a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];
+const qnorm = q => { const n = Math.hypot(...q); return q.map(v => v / n); };
+
+// Inertia of the box model (kg·m², sensor axes)
+function modelInertia() {
+  const cm = 0.01, g = 0.001, A = [num('bx') * cm, num('by') * cm, num('bz') * cm];
+  const I = [0, 0, 0];
+  // thin-walled shell: three pairs of plates
+  const [a, b, c] = A, S = 2 * (b * c + a * c + a * b), sig = num('mbox') * g / S;
+  const mx = sig * b * c, my = sig * a * c, mz = sig * a * b;
+  I[0] += 2 * (mx * (b*b + c*c) / 12 + my * (c*c / 12 + b*b / 4) + mz * (b*b / 12 + c*c / 4));
+  I[1] += 2 * (mx * (c*c / 12 + a*a / 4) + my * (a*a + c*c) / 12 + mz * (a*a / 12 + c*c / 4));
+  I[2] += 2 * (mx * (b*b / 12 + a*a / 4) + my * (a*a / 12 + b*b / 4) + mz * (a*a + b*b) / 12);
+  // cell + holder: solid cylinder along chosen axis
+  const m = num('mcell') * g, r = num('dcell') * cm / 2, L = num('lcell') * cm, ax = +$('axcell').value;
+  for (let i = 0; i < 3; i++) I[i] += i === ax ? m * r * r / 2 : m * (3 * r * r + L * L) / 12;
+  // other parts spread uniformly through the box
+  const mo = num('moth') * g;
+  I[0] += mo * (b*b + c*c) / 12; I[1] += mo * (a*a + c*c) / 12; I[2] += mo * (a*a + b*b) / 12;
+  return I;
+}
+
+// Euler's equations + quaternion attitude, RK4. Records every `rec` seconds.
+function F(s, I) {
+  const w = [s[0], s[1], s[2]], dq = qmul([s[3], s[4], s[5], s[6]], [0, ...w]);
+  return [(I[1]-I[2])*w[1]*w[2]/I[0], (I[2]-I[0])*w[2]*w[0]/I[1], (I[0]-I[1])*w[0]*w[1]/I[2], dq[0]/2, dq[1]/2, dq[2]/2, dq[3]/2];
+}
+function simulate(I, w0, T, rec = 0.001) {
+  const dt = 2e-4, every = Math.round(rec / dt), n = Math.ceil(T / dt);
+  let s = [...w0, 1, 0, 0, 0]; const o = { dt: rec, w: [], q: [] };
+  const add = (x, y, h) => x.map((v, i) => v + y[i] * h);
+  for (let k = 0; k <= n + every; k++) {
+    if (k % every === 0) { o.w.push(s.slice(0, 3)); o.q.push(s.slice(3)); }
+    const k1 = F(s, I), k2 = F(add(s, k1, dt/2), I), k3 = F(add(s, k2, dt/2), I), k4 = F(add(s, k3, dt), I);
+    s = s.map((v, i) => v + dt / 6 * (k1[i] + 2*k2[i] + 2*k3[i] + k4[i]));
+    s = [s[0], s[1], s[2], ...qnorm(s.slice(3))];
+  }
+  return o;
+}
+// Orientation from gyro: rotate by the mean rate over each interval (exponential map)
+function integrateGyro(t, w) {
+  let q = [1, 0, 0, 0]; const Q = [q];
+  for (let i = 1; i < t.length; i++) {
+    const h = t[i] - t[i-1], wm = w[i].map((v, j) => (v + w[i-1][j]) / 2), ang = Math.hypot(...wm) * h;
+    const ax = ang > 1e-12 ? wm.map(v => v * h / ang) : [1, 0, 0];
+    q = qnorm(qmul(q, [Math.cos(ang/2), ...ax.map(v => v * Math.sin(ang/2))])); Q.push(q);
+  }
+  return Q;
+}
+// Smoothed rates and their time derivative
+function derivs(t, W) {
+  const n = W.length, S = W.map((_, i) => { const s = [0,0,0]; let c = 0; for (let j = i-2; j <= i+2; j++) if (j >= 0 && j < n) { for (let k = 0; k < 3; k++) s[k] += W[j][k]; c++; } return s.map(v => v / c); });
+  const D = S.map((_, i) => { const a = Math.max(0, i-1), b = Math.min(n-1, i+1); return [0,1,2].map(k => (S[b][k] - S[a][k]) / (t[b] - t[a] || 1e-3)); });
+  return { S, D };
+}
+// Fit Euler's equations  w'_1 = k1 w2 w3,  w'_2 = k2 w3 w1,  w'_3 = k3 w1 w2  ->  inertia ratios
+function fitInertia(S, D) {
+  const nm = [0,0,0], dn = [0,0,0], n = S.length;
+  for (let i = 3; i < n - 3; i++) {
+    const w = S[i], p = [w[1]*w[2], w[2]*w[0], w[0]*w[1]];
+    for (let k = 0; k < 3; k++) { nm[k] += D[i][k] * p[k]; dn[k] += p[k] * p[k]; }
+  }
+  const k = nm.map((v, i) => dn[i] > 1e-6 ? v / dn[i] : NaN);
+  const I3 = (1 - k[0]) / (1 + k[2]), I2 = I3 + k[0], I = [1, I2, I3];
+  const k2pred = (I3 - 1) / I2;
+  const valid = I.every(v => Number.isFinite(v) && v > 0) && I[0]+I[1] >= I[2]*0.97 && I[1]+I[2] >= I[0]*0.97 && I[0]+I[2] >= I[1]*0.97;
+  return { k, I, k2pred, valid };
+}
+// Sensor offset r from the centre of mass: in free fall the accelerometer reads  a = w' x r + w x (w x r)
+function fitOffset(S, D, A) {
+  const M = [[0,0,0],[0,0,0],[0,0,0]], v = [0,0,0];
+  for (let i = 3; i < S.length - 3; i++) {
+    const w = S[i], d = D[i], ww = w[0]*w[0] + w[1]*w[1] + w[2]*w[2];
+    const R = [[-ww + w[0]*w[0], w[0]*w[1] - d[2], w[0]*w[2] + d[1]],
+               [w[1]*w[0] + d[2], -ww + w[1]*w[1], w[1]*w[2] - d[0]],
+               [w[2]*w[0] - d[1], w[2]*w[1] + d[0], -ww + w[2]*w[2]]];
+    const b = A[i].map(x => x * G0);
+    for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) M[r][c] += R[k][r] * R[k][c]; for (let k = 0; k < 3; k++) v[r] += R[k][r] * b[k]; }
+  }
+  const det = m => m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) - m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) + m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const d0 = det(M); if (Math.abs(d0) < 1e-9) return null;
+  const r = [0,1,2].map(c => det(M.map((row, i) => row.map((x, j) => j === c ? v[i] : x))) / d0);
+  let se = 0, n = 0;
+  for (let i = 3; i < S.length - 3; i++) {
+    const w = S[i], d = D[i], wr = [w[1]*r[2]-w[2]*r[1], w[2]*r[0]-w[0]*r[2], w[0]*r[1]-w[1]*r[0]];
+    const pred = [d[1]*r[2]-d[2]*r[1] + w[1]*wr[2]-w[2]*wr[1], d[2]*r[0]-d[0]*r[2] + w[2]*wr[0]-w[0]*wr[2], d[0]*r[1]-d[1]*r[0] + w[0]*wr[1]-w[1]*wr[0]];
+    for (let k = 0; k < 3; k++) { se += (pred[k] - A[i][k] * G0) ** 2; n++; }
+  }
+  return { r, rms: Math.sqrt(se / n) / G0 };
+}
+
+// ======================= record handling =======================
+let REC = null, AN = null, tNow = 0, playing = true;
+function loadRecord(rec) {
+  REC = rec; $('exportCsv').disabled = false;
+  autoWindow(); setMode('toss'); analyze();
+}
+function amag(i) { const a = REC.a[i]; return Math.hypot(a[0], a[1], a[2]); }
+function autoWindow() {
+  const n = REC.t.length; let trig = REC.trig;
+  if (trig == null) { let c = 0; trig = 0; for (let i = 0; i < n; i++) { c = amag(i) < 0.7 ? c + 1 : 0; if (c >= 10) { trig = i; break; } } }
+  let s = Math.max(0, trig - 10); while (s > 0 && amag(s - 1) < 0.9) s--;
+  let e = n - 1; for (let i = trig; i < n; i++) if (amag(i) > 1.6) { e = Math.max(s + 5, i - 3); break; }
+  $('wStart').value = REC.t[s].toFixed(3); $('wEnd').value = REC.t[e].toFixed(3);
+}
+$('autoWin').onclick = () => { if (REC) { autoWindow(); analyze(); } };
+['wStart', 'wEnd'].forEach(id => $(id).addEventListener('change', () => REC && analyze()));
+document.querySelectorAll('#tossPanel .grid input, #tossPanel .grid select').forEach(el => {
+  if (el.id === 'wStart' || el.id === 'wEnd') return;
+  el.addEventListener('input', () => { buildBoxes(); if (REC) analyze(); });
+});
+
+function analyze() {
+  const t = REC.t, ts = num('wStart'), te = num('wEnd');
+  let s = t.findIndex(v => v >= ts); if (s < 0) s = 0;
+  let e = t.findIndex(v => v >= te); if (e < 0) e = t.length - 1;
+  if (e - s < 20) { $('results').innerHTML = '<tr><td>Flight window too short</td><td></td></tr>'; return; }
+  const ft = t.slice(s, e + 1).map(v => v - t[s]), W = REC.g.slice(s, e + 1), A = REC.a.slice(s, e + 1), T = ft[ft.length - 1];
+  const sat = W.some(w => w.some(v => Math.abs(v) * R2D > 1990));
+  const { S, D } = derivs(ft, W);
+  const w0 = S[2].slice();
+  const Im = modelInertia(), Imr = Im.map(v => v / Im[0]);
+  const fit = fitInertia(S, D);
+  const simM = simulate(Im, w0, T);
+  const simF = fit.valid ? simulate(fit.I, w0, T) : null;
+  const qMeas = integrateGyro(ft, W);
+  const off = fitOffset(S, D, A);
+  const at = (sim, tt) => Math.min(sim.w.length - 1, Math.round(tt / sim.dt));
+  const rms = sim => { if (!sim) return null; let se = 0, n = 0; ft.forEach((tt, i) => { const j = at(sim, tt); for (let k = 0; k < 3; k++) { se += ((W[i][k] - sim.w[j][k]) * R2D) ** 2; n++; } }); return Math.sqrt(se / n); };
+  const Iu = fit.valid ? fit.I : Imr;
+  const E = S.map(w => w.reduce((acc, v, k) => acc + Iu[k] * v * v, 0)), L2 = S.map(w => w.reduce((acc, v, k) => acc + (Iu[k] * v) ** 2, 0));
+  const spread = arr => { const a = arr.slice(3, -3); const mx = Math.max(...a), mn = Math.min(...a); return 100 * (mx - mn) / ((mx + mn) / 2); };
+  const order = [0, 1, 2].sort((a, b) => Iu[a] - Iu[b]), mid = order[1];
+  const wmax = Math.max(...S.map(w => Math.abs(w[mid])));
+  let flips = 0, sg = 0; S.forEach(w => { if (Math.abs(w[mid]) > 0.3 * wmax) { const ns = Math.sign(w[mid]); if (sg && ns !== sg) flips++; sg = ns; } });
+  const Lb = [0, 1, 2].map(k => Iu[k] * w0[k]);
+  AN = { s, e, ft, W, T, simM, simF, qMeas, Lb };
+  tNow = 0;
+  if (Larrow) tossGroup.remove(Larrow);
+  Larrow = arrow(toThreeV(Lb).normalize(), 0xffd84a, 2.6); tossGroup.add(Larrow);
+
+  const n3 = ['X', 'Y', 'Z'], f2 = v => v.toFixed(2), dps = v => (v * R2D).toFixed(0);
+  const rows = [
+    ['Flight time', `${T.toFixed(3)} s  (toss height ≈ ${(G0 * T * T / 8 * 100).toFixed(0)} cm)`],
+    ['ω at release (°/s)', `${dps(w0[0])}, ${dps(w0[1])}, ${dps(w0[2])}  (${(Math.hypot(...w0) / 2 / Math.PI).toFixed(2)} rev/s)`],
+    ['Model inertia ratios I_X : I_Y : I_Z', Imr.map(f2).join(' : ')],
+    ['Fitted inertia ratios (from Euler eqs.)', fit.valid ? fit.I.map(f2).join(' : ') : 'not identifiable (needs tumbling on all axes)'],
+    ['Consistency check k₂ (fit vs predicted)', Number.isFinite(fit.k[1]) ? `${fit.k[1].toFixed(3)} vs ${fit.k2pred.toFixed(3)}` : '—'],
+    ['Intermediate axis', n3[mid]],
+    ['Flips of intermediate axis in flight', String(flips)],
+    ['RMS error, model simulation', `${rms(simM).toFixed(1)} °/s`],
+    ['RMS error, fitted simulation', simF ? `${rms(simF).toFixed(1)} °/s` : '—'],
+    ['Energy spread over flight', `${spread(E).toFixed(1)} %`],
+    ['|L|² spread over flight', `${spread(L2).toFixed(1)} %`],
+    ['Sensor offset from CoM (mm)', off ? off.r.map(v => (v * 1000).toFixed(1)).join(', ') + `  (accel residual ${off.rms.toFixed(2)} g)` : '—'],
+  ];
+  if (sat) rows.unshift(['⚠ Gyro saturated (>2000 °/s)', 'spin slower']);
+  $('results').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  $('plotLegend').innerHTML = ['ω<sub>X</sub>', 'ω<sub>Y</sub>', 'ω<sub>Z</sub>'].map((x, i) => `<span style="color:${COL[i]}">■ ${x}</span>`).join(' ') + ' · dots = measured · solid = fitted sim · dashed = model sim';
+  redrawPlots();
+}
+
+// ======================= plots =======================
+function fit2d(c) {
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (!r.width) return null;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [x, r.width, r.height];
+}
+function axes(x, w, h, T, y0, y1, tickY) {
+  const pl = 46, pr = 8, pt = 8, pb = 20, X = t => pl + (w - pl - pr) * t / T, Y = v => pt + (h - pt - pb) * (1 - (v - y0) / (y1 - y0));
+  x.clearRect(0, 0, w, h); x.font = '11px system-ui'; x.strokeStyle = '#2a2a2a'; x.fillStyle = '#8a8a8a'; x.lineWidth = 1;
+  for (let v = Math.ceil(y0 / tickY) * tickY; v <= y1; v += tickY) { x.beginPath(); x.moveTo(pl, Y(v)); x.lineTo(w - pr, Y(v)); x.stroke(); x.fillText(v.toFixed(tickY < 1 ? 1 : 0), 4, Y(v) + 4); }
+  const ts = T > 1.5 ? 0.5 : T > 0.6 ? 0.2 : 0.1; for (let t = 0; t <= T + 1e-9; t += ts) x.fillText(t.toFixed(1), X(t) - 8, h - 5);
+  return { X, Y, pl, pt, pb };
+}
+function redrawPlots() {
+  if (mode !== 'toss' || !REC) return;
+  // |a| over the whole capture with flight window
+  const pa = fit2d($('plotA'));
+  if (pa) {
+    const [x, w, h] = pa, T = REC.t[REC.t.length - 1], amax = Math.max(2, ...REC.a.map((_, i) => amag(i)));
+    const { X, Y } = axes(x, w, h, T, 0, Math.min(8, amax * 1.05), 1);
+    x.fillStyle = 'rgba(47,129,247,0.15)'; x.fillRect(X(num('wStart')), 8, X(num('wEnd')) - X(num('wStart')), h - 28);
+    x.strokeStyle = '#e8e8e8'; x.beginPath(); REC.t.forEach((t, i) => { const p = [X(t), Y(Math.min(8, amag(i)))]; i ? x.lineTo(...p) : x.moveTo(...p); }); x.stroke();
+    x.fillStyle = '#8a8a8a'; x.fillText('|a| (g)', w - 50, 18);
+  }
+  if (!AN) return;
+  const pw = fit2d($('plotW'));
+  if (pw) {
+    const [x, w, h] = pw, { ft, W, T, simM, simF } = AN;
+    let ym = 50; W.forEach(v => v.forEach(a => ym = Math.max(ym, Math.abs(a * R2D)))); ym *= 1.08;
+    const tick = ym > 1500 ? 500 : ym > 600 ? 200 : 100;
+    const { X, Y } = axes(x, w, h, T, -ym, ym, tick);
+    const line = (sim, k, dash) => { x.setLineDash(dash); x.strokeStyle = COL[k]; x.lineWidth = 1.6; x.beginPath(); sim.w.forEach((v, i) => { const tt = i * sim.dt; if (tt > T) return; const p = [X(tt), Y(v[k] * R2D)]; i ? x.lineTo(...p) : x.moveTo(...p); }); x.stroke(); x.setLineDash([]); };
+    for (let k = 0; k < 3; k++) {
+      line(simM, k, [5, 4]); if (simF) line(simF, k, []);
+      x.fillStyle = COL[k]; ft.forEach((tt, i) => x.fillRect(X(tt) - 1.5, Y(W[i][k] * R2D) - 1.5, 3, 3));
+    }
+    x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(X(tNow), 8); x.lineTo(X(tNow), h - 20); x.stroke();
+  }
+}
+$('plotW').onclick = e => { if (!AN) return; const r = $('plotW').getBoundingClientRect(); tNow = Math.max(0, Math.min(AN.T, (e.clientX - r.left - 46) / (r.width - 54) * AN.T)); };
+addEventListener('resize', redrawPlots);
+
+// ======================= replay =======================
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('scrub').oninput = e => { if (AN) tNow = e.target.value / 1000 * AN.T; };
+let last = performance.now(), lastPlot = 0;
+renderer.setAnimationLoop(now => {
+  const dt = (now - last) / 1000; last = now;
+  controls.update();
+  if (mode === 'live') board.quaternion.slerp(targetQ, 0.4);
+  else if (AN) {
+    if (playing) { tNow += dt * num('spd'); if (tNow > AN.T) tNow = 0; }
+    let i = AN.ft.findIndex(v => v >= tNow); if (i < 0) i = AN.ft.length - 1;
+    measBox.quaternion.copy(toThreeQ(AN.qMeas[i]));
+    const sim = AN.simF || AN.simM; ghostBox.quaternion.copy(toThreeQ(sim.q[Math.min(sim.q.length - 1, Math.round(tNow / sim.dt))]));
+    $('scrub').value = Math.round(tNow / AN.T * 1000); $('tl').textContent = tNow.toFixed(3) + ' s';
+    if (now - lastPlot > 60) { lastPlot = now; redrawPlots(); }
+  }
+  renderer.render(scene, camera);
+});
+
+// ======================= CSV / demo =======================
+$('exportCsv').onclick = () => {
+  const lines = ['t_s,gx_dps,gy_dps,gz_dps,ax_g,ay_g,az_g'];
+  REC.t.forEach((t, i) => lines.push([t.toFixed(5), ...REC.g[i].map(v => (v * R2D).toFixed(3)), ...REC.a[i].map(v => v.toFixed(4))].join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = `toss_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`; a.click();
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const t = [], g = [], a = [];
+  (await f.text()).split(/\r?\n/).forEach(l => {
+    const p = l.split(/[,;\t]/).map(Number);
+    if (p.length >= 7 && p.slice(0, 7).every(Number.isFinite)) { t.push(p[0]); g.push(p.slice(1, 4).map(v => v * DEG)); a.push(p.slice(4, 7)); }
+  });
+  if (t.length < 50) { capMsg('CSV not recognised (expected t, gx, gy, gz in °/s, ax, ay, az in g).'); return; }
+  const t0 = t[0]; capMsg(`Imported ${t.length} samples from ${f.name}.`);
+  loadRecord({ t: t.map(v => v - t0), g, a, trig: null }); e.target.value = '';
+};
+// Demo: a synthetic toss of the box model, with noise and a sensor 12 mm off the CoM
+$('demoBtn').onclick = () => {
+  const I = modelInertia(), fs = 500, pre = 0.3, T = 0.55;
+  let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, gs = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const w0 = [0.6, 18.8, 0.5], sim = simulate(I.map((v, k) => v * [1.03, 0.98, 1.01][k]), w0, T, 1 / fs), r = [0.004, -0.012, 0.003];
+  const t = [], g = [], a = [];
+  for (let i = 0; i < pre * fs; i++) { t.push(i / fs); g.push(w0.map(v => v * i / (pre * fs) + 0.02 * gs())); a.push([0.3 + 0.05 * gs(), 0.2, 1.3 + 0.05 * gs()]); }
+  sim.w.forEach((w, i) => {
+    const wp = sim.w[Math.min(i + 1, sim.w.length - 1)], d = w.map((v, k) => (wp[k] - v) * fs);
+    const wr = [w[1]*r[2]-w[2]*r[1], w[2]*r[0]-w[0]*r[2], w[0]*r[1]-w[1]*r[0]];
+    const acc = [d[1]*r[2]-d[2]*r[1] + w[1]*wr[2]-w[2]*wr[1], d[2]*r[0]-d[0]*r[2] + w[2]*wr[0]-w[0]*wr[2], d[0]*r[1]-d[1]*r[0] + w[0]*wr[1]-w[1]*wr[0]];
+    t.push(pre + i / fs); g.push(w.map(v => v + 0.03 * gs())); a.push(acc.map(v => v / G0 + 0.01 * gs()));
+  });
+  for (let i = 0; i < 0.5 * fs; i++) { t.push(pre + T + i / fs); g.push([0.02 * gs(), 0.02 * gs(), 0.02 * gs()]); a.push(i < 15 ? [0.5, 0.4, 3.5] : [0, 0, 1 + 0.02 * gs()]); }
+  capMsg('Demo data loaded (synthetic toss, no hardware).');
+  loadRecord({ t, g, a, trig: null });
+};
+buildBoxes(); setMode('live');
 </script>
 </body>
 </html>
