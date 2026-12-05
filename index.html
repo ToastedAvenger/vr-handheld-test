@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>C3 IMU Orientation</title>
+<style>
+  :root{--bg:#111;--fg:#e8e8e8;--muted:#9a9a9a;--card:#1c1c1c;--acc:#2f81f7}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #app{display:grid;height:100dvh;grid-template-rows:auto 1fr auto;
+    grid-template-areas:"head" "view" "panel";
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  header{grid-area:head;display:flex;align-items:center;gap:10px;padding:10px 14px}
+  header h1{font-size:16px;margin:0;flex:1}
+  #dot{width:10px;height:10px;border-radius:50%;background:#666}
+  #dot.on{background:#3fb950}
+  #status{font-size:13px;color:var(--muted)}
+  #view{grid-area:view;min-height:0;position:relative}
+  #view canvas{display:block;width:100%;height:100%;touch-action:none}
+  #hz{position:absolute;top:8px;right:12px;font-size:12px;color:var(--muted)}
+  #panel{grid-area:panel;padding:0 12px 12px}
+  #msg{font-size:13px;color:#f0a35e;padding:4px 2px 8px}
+  #msg:empty{display:none}
+  #read{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  .card{background:var(--card);border-radius:12px;padding:10px 6px;text-align:center}
+  .card b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+  .card span{font-size:12px;color:var(--muted)}
+  #ctl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  button{min-height:48px;border:0;border-radius:12px;font-size:15px;background:#2a2a2a;color:var(--fg)}
+  button.primary{grid-column:1/-1;background:var(--acc);color:#fff;font-weight:600}
+  button:disabled{opacity:.4}
+  @media (orientation:landscape) and (max-height:520px){
+    #app{grid-template-columns:1fr 300px;grid-template-rows:auto 1fr;
+      grid-template-areas:"view head" "view panel"}
+    #panel{overflow:auto}
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <header><span id="dot"></span><h1>C3 IMU</h1><span id="status">Not connected</span></header>
+  <div id="view"><span id="hz"></span></div>
+  <div id="panel">
+    <div id="msg"></div>
+    <div id="read">
+      <div class="card"><b id="r">--</b><span>Roll °</span></div>
+      <div class="card"><b id="p">--</b><span>Pitch °</span></div>
+      <div class="card"><b id="y">--</b><span>Yaw °</span></div>
+    </div>
+    <div id="ctl">
+      <button id="connect" class="primary">Connect</button>
+      <button id="zero" disabled>Zero yaw</button>
+      <button id="cal" disabled>Recalibrate</button>
+      <button id="resetView">Reset view</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const SVC  = 'c3a1e000-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
+const DATA = 'c3a1e001-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
+const CTRL = 'c3a1e002-4d2f-4b6a-9e2b-0a1b2c3d4e5f';
+// Flip to -1 if an axis rotates the wrong way
+const SIGN = { r: 1, p: 1, y: 1 };
+
+const $ = id => document.getElementById(id);
+const DEG = Math.PI / 180;
+
+// ---------- 3D scene ----------
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111111);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+const HOME = new THREE.Vector3(4, 3.5, 5);
+camera.position.copy(HOME);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minDistance = 3;
+controls.maxDistance = 15;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(3, 6, 4);
+scene.add(sun);
+const grid = new THREE.GridHelper(10, 20, 0x444444, 0x2a2a2a);
+grid.position.y = -1.2;
+scene.add(grid);
+
+// Board: sensor X -> three X, sensor Y -> three -Z, sensor Z -> three Y
+const board = new THREE.Group();
+scene.add(board);
+board.add(new THREE.Mesh(new THREE.BoxGeometry(3, 0.15, 2),
+  new THREE.MeshStandardMaterial({ color: 0x1565c0, roughness: 0.6 })));
+const chip = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6),
+  new THREE.MeshStandardMaterial({ color: 0x222222 }));
+chip.position.y = 0.12;
+board.add(chip);
+const arrow = (dir, color) =>
+  new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0.1, 0), 1.8, color, 0.3, 0.18);
+board.add(arrow(new THREE.Vector3(1, 0, 0),  0xe53935)); // +X red
+board.add(arrow(new THREE.Vector3(0, 0, -1), 0x43a047)); // +Y green
+board.add(arrow(new THREE.Vector3(0, 1, 0),  0x2f81f7)); // +Z blue
+
+const targetQ = new THREE.Quaternion();
+const euler = new THREE.Euler(0, 0, 0, 'YZX');
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+resize();
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  board.quaternion.slerp(targetQ, 0.4);  // light smoothing
+  renderer.render(scene, camera);
+});
+
+$('resetView').onclick = () => { camera.position.copy(HOME); controls.target.set(0, 0, 0); };
+
+// ---------- BLE ----------
+let device = null, ctrl = null, autoReconnect = true, count = 0, wakeLock = null;
+
+function setStatus(t) { $('status').textContent = t; }
+function setUI(on) {
+  $('dot').classList.toggle('on', on);
+  $('zero').disabled = $('cal').disabled = !on;
+  $('connect').textContent = on ? 'Disconnect' : 'Connect';
+}
+
+if (!('bluetooth' in navigator)) {
+  $('msg').textContent = 'Web Bluetooth is not available in this browser. Use Chrome or Edge on Android, Windows, macOS or ChromeOS, over HTTPS.';
+  $('connect').disabled = true;
+}
+
+$('connect').onclick = async () => {
+  if (device?.gatt.connected) { autoReconnect = false; device.gatt.disconnect(); return; }
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    autoReconnect = true;
+    await connect();
+  } catch (e) { setStatus(e.name === 'NotFoundError' ? 'No device selected' : e.message); }
+};
+
+async function connect() {
+  setStatus('Connecting…');
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SVC);
+  const data = await svc.getCharacteristic(DATA);
+  ctrl = await svc.getCharacteristic(CTRL);
+  data.addEventListener('characteristicvaluechanged', onData);
+  await data.startNotifications();
+  setStatus('Connected: ' + (device.name || 'device'));
+  setUI(true);
+  keepAwake();
+}
+
+async function onDisconnected() {
+  setUI(false);
+  ctrl = null;
+  if (!autoReconnect) { setStatus('Disconnected'); return; }
+  for (let i = 1; i <= 5; i++) {
+    setStatus(`Reconnecting (${i}/5)…`);
+    await new Promise(r => setTimeout(r, 1000 * i));
+    try { await connect(); return; } catch (_) {}
+  }
+  setStatus('Disconnected');
+}
+
+function onData(e) {
+  const dv = e.target.value;
+  if (dv.byteLength < 12) return;
+  const r = dv.getFloat32(0, true), p = dv.getFloat32(4, true), y = dv.getFloat32(8, true);
+  $('r').textContent = r.toFixed(1);
+  $('p').textContent = p.toFixed(1);
+  $('y').textContent = y.toFixed(1);
+  euler.set(SIGN.r * r * DEG, SIGN.y * y * DEG, -SIGN.p * p * DEG, 'YZX');
+  targetQ.setFromEuler(euler);
+  count++;
+}
+setInterval(() => { $('hz').textContent = count ? count + ' Hz' : ''; count = 0; }, 1000);
+
+async function send(cmd) {
+  if (!ctrl) return;
+  try { await ctrl.writeValueWithResponse(new TextEncoder().encode(cmd)); }
+  catch (e) { setStatus('Command failed: ' + e.message); }
+}
+$('zero').onclick = () => send('Z');
+$('cal').onclick  = () => send('C');
+
+// Keep phone screen on while connected
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && device?.gatt.connected) keepAwake();
+});
+</script>
+</body>
+</html>
